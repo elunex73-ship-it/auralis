@@ -93,16 +93,22 @@ final class SearchViewModel: ObservableObject {
         async let playlistsResult: CatalogPayload<[CatalogPlaylist]>? = try? await client.searchPlaylists(
             query: term, limit: 12
         )
+        // Popular artists (with Spotify monthly listeners when public) come
+        // first so a search for "alex g" shows Alex G, not random accounts.
+        async let popularResult: [Artist] = ArtistPopularityService.shared.popularArtists(
+            query: term, limit: 6
+        )
 
         let tracks = await tracksResult
         let artists = await artistsResult
         let playlists = await playlistsResult
+        let popularArtists = await popularResult
 
         // A newer keystroke cancelled this task. Do not let old results
         // overwrite the newer search.
         guard !Task.isCancelled else { return }
 
-        if tracks == nil && artists == nil && playlists == nil {
+        if tracks == nil && artists == nil && playlists == nil && popularArtists.isEmpty {
             if results == nil || results?.isEmpty == true {
                 results = nil
                 isSearching = false
@@ -118,7 +124,7 @@ final class SearchViewModel: ObservableObject {
         let combined = SearchResults(
             query: term,
             tracks: tracks?.value ?? [],
-            artists: artists?.value ?? [],
+            artists: Self.mergeArtists(popular: popularArtists, audius: artists?.value ?? []),
             playlists: playlists?.value ?? []
         )
         results = combined
@@ -127,5 +133,19 @@ final class SearchViewModel: ObservableObject {
         errorMessage = nil
         isSearching = false
         completedQuery = term
+    }
+
+    /// Puts popular artists first, then catalog artists, removing duplicates
+    /// by name.
+    static func mergeArtists(popular: [Artist], audius: [Artist], limit: Int = 10) -> [Artist] {
+        var merged: [Artist] = []
+        var seen = Set<String>()
+        for candidate in popular + audius {
+            guard merged.count < limit else { break }
+            let key = LyricsMatch.key(candidate.displayName)
+            guard !key.isEmpty, seen.insert(key).inserted else { continue }
+            merged.append(candidate)
+        }
+        return merged
     }
 }

@@ -15,7 +15,7 @@ final class PlayerStore: ObservableObject {
     @Published private(set) var seekRevision = 0
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var errorMessage: String?
-    @Published private(set) var palette: ArtworkPalette = .aurora
+    @Published private(set) var palette: ArtworkPalette = Theme.ambientPalette
     @Published private(set) var artwork: UIImage?
 
     private var audioService: AudioPlaybackService?
@@ -376,7 +376,7 @@ final class PlayerStore: ObservableObject {
         errorMessage = nil
         artworkTask?.cancel()
         artwork = nil
-        palette = .aurora
+        palette = Theme.ambientPalette
         nowPlayingCoordinator?.clear()
     }
 
@@ -504,7 +504,7 @@ final class PlayerStore: ObservableObject {
     private func loadArtwork(for track: Track) {
         artworkTask?.cancel()
         artwork = nil
-        palette = .aurora
+        palette = Theme.ambientPalette
 
         guard !track.artworkURLs.isEmpty else { return }
         let trackID = track.id

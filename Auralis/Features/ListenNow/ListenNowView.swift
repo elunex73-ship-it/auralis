@@ -92,6 +92,7 @@ struct ListenNowView: View {
                 }
             }
             .navigationTitle("Listen now")
+            .profileToolbarButton()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: AppRoute.favorites) {
@@ -280,17 +281,20 @@ struct ShelfSection: View {
 private struct ListenNowPreviewHost: View {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
+    @StateObject private var ui: AppUIState
 
     init() {
         let library = PreviewData.library()
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: PreviewData.player(library: library))
+        _ui = StateObject(wrappedValue: AppUIState())
     }
 
     var body: some View {
         ListenNowView(model: .preview)
             .environmentObject(library)
             .environmentObject(player)
+            .environmentObject(ui)
             .tint(Theme.accent)
     }
 }

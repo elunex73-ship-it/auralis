@@ -7,39 +7,32 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     var currentLyrics: Lyrics? = nil
+    /// True when pushed inside Profile's navigation stack instead of shown as
+    /// its own sheet. Embedded mode has no NavigationStack or Done button.
+    var embedded: Bool = false
 
     @EnvironmentObject private var settings: LyricsSettingsStore
     @EnvironmentObject private var player: PlayerStore
+    @EnvironmentObject private var theme: ThemeStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedProfile: LyricsOutputProfile = .speaker
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                AmbientBackground(palette: player.palette)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        styleSection
-                        timingSection
-                        providersSection
-                        creditsSection
-                        privacyNote
-                    }
-                    .padding(.horizontal, Theme.pagePadding)
-                    .padding(.top, 8)
-                    .padding(.bottom, 36)
-                }
-            }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
+        Group {
+            if embedded {
+                settingsContent
+            } else {
+                NavigationStack {
+                    settingsContent
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") {
+                                    dismiss()
+                                }
+                                .fontWeight(.semibold)
+                            }
+                        }
                 }
             }
         }
@@ -49,6 +42,106 @@ struct SettingsView: View {
         .onChange(of: settings.currentOutputProfile) { _, newValue in
             selectedProfile = newValue
         }
+    }
+
+    private var settingsContent: some View {
+        ZStack {
+            AmbientBackground(palette: Theme.ambientPalette)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    appearanceSection
+                    styleSection
+                    timingSection
+                    providersSection
+                    creditsSection
+                    privacyNote
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, 8)
+                .padding(.bottom, 36)
+            }
+        }
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Color theme
+
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(
+                title: "Color theme",
+                subtitle: "Pick the accent and background colors for the app."
+            )
+
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                spacing: 12
+            ) {
+                ForEach(AppTheme.allCases) { option in
+                    themeOption(option)
+                }
+            }
+        }
+    }
+
+    private func themeOption(_ option: AppTheme) -> some View {
+        let selected = theme.theme == option
+        return Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.25)) {
+                theme.select(option)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(hex: option.accentLight), Color(hex: option.gradientEnd)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 24, height: 24)
+                    Circle()
+                        .fill(Color(hex: option.gradientEnd))
+                        .frame(width: 14, height: 14)
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(selected ? Theme.accent : Color.secondary.opacity(0.45))
+                }
+
+                Text(option.displayName)
+                    .font(Theme.rounded(.headline, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(option.tagline)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(selected ? Theme.accent.opacity(0.16) : Color.white.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        selected ? Theme.accent : Color.primary.opacity(0.10),
+                        lineWidth: selected ? 1.5 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(option.displayName) theme. \(option.tagline)")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     // MARK: - Style

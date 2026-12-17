@@ -34,6 +34,13 @@ final class ArtistDetailViewModel: ObservableObject {
         isLoading = true
         if force { errorMessage = nil }
 
+        // Popular artists from the stats.fm search are not Audius accounts.
+        // Find their songs by matching the Audius catalog against the name.
+        if artist.isPopularProfile {
+            await loadPopularArtist(force: force)
+            return
+        }
+
         // Read main-actor state before starting concurrent child tasks.
         let client = self.client
         let artistID = artist.id
@@ -71,6 +78,47 @@ final class ArtistDetailViewModel: ObservableObject {
         } else {
             isShowingCachedData = cachedFlags.contains(true)
             errorMessage = nil
+        }
+
+        hasLoaded = true
+        isLoading = false
+    }
+
+    private func loadPopularArtist(force: Bool) async {
+        let client = self.client
+        let name = artist.displayName
+        async let tracksResult: CatalogPayload<[Track]>? = try? await client.searchTracks(
+            query: name, limit: 25
+        )
+        let payload = await tracksResult
+
+        guard !Task.isCancelled else {
+            isLoading = false
+            return
+        }
+
+        if let payload {
+            let value = payload.value
+            let strict = value.filter { track in
+                SpotifyTrackMatcher.artistSimilarity(
+                    songArtists: [track.artistName],
+                    trackArtist: name
+                ) >= 1
+            }
+            let lenient = value.filter { track in
+                SpotifyTrackMatcher.artistSimilarity(
+                    songArtists: [track.artistName],
+                    trackArtist: name
+                ) >= 0.6
+            }
+            tracks = strict.isEmpty ? lenient : strict
+            albums = []
+            isShowingCachedData = payload.isFromCache
+            errorMessage = nil
+        } else if tracks.isEmpty {
+            if force {
+                errorMessage = "Can't reach the Audius catalog. Check your connection and try again."
+            }
         }
 
         hasLoaded = true

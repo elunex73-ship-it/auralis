@@ -8,7 +8,7 @@ struct LyricsCreditsView: View {
 
     var body: some View {
         ZStack {
-            AmbientBackground(palette: .aurora)
+            AmbientBackground(palette: Theme.ambientPalette)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {

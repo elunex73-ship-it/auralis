@@ -6,7 +6,6 @@ struct LibraryView: View {
     @EnvironmentObject private var player: PlayerStore
 
     @State private var showCreateSheet = false
-    @State private var showSettings = false
     @State private var showSpotifyImport = false
 
     var body: some View {
@@ -28,17 +27,9 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .profileToolbarButton()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        Haptics.tap()
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                    .accessibilityHint("Opens lyric styles, timing and sources.")
-
                     Menu {
                         Button {
                             Haptics.tap()
@@ -62,9 +53,6 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showCreateSheet) {
                 PlaylistEditorSheet()
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
             }
             .sheet(isPresented: $showSpotifyImport) {
                 SpotifyImportView()
@@ -220,6 +208,8 @@ private struct LibraryPreviewHost: View {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
     @StateObject private var lyricsSettings: LyricsSettingsStore
+    @StateObject private var theme: ThemeStore
+    @StateObject private var ui: AppUIState
 
     init(empty: Bool = false) {
         self.empty = empty
@@ -227,6 +217,8 @@ private struct LibraryPreviewHost: View {
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: PreviewData.player(library: library))
         _lyricsSettings = StateObject(wrappedValue: LyricsSettingsStore(fileURL: nil, observeRoute: false))
+        _theme = StateObject(wrappedValue: ThemeStore(fileURL: nil))
+        _ui = StateObject(wrappedValue: AppUIState())
     }
 
     var body: some View {
@@ -234,6 +226,8 @@ private struct LibraryPreviewHost: View {
             .environmentObject(library)
             .environmentObject(player)
             .environmentObject(lyricsSettings)
+            .environmentObject(theme)
+            .environmentObject(ui)
             .tint(Theme.accent)
     }
 }

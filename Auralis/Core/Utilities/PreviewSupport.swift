@@ -196,6 +196,8 @@ struct PreviewShell<Content: View>: View {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
     @StateObject private var lyricsSettings: LyricsSettingsStore
+    @StateObject private var theme: ThemeStore
+    @StateObject private var ui: AppUIState
     private let content: @MainActor (LibraryStore, PlayerStore) -> Content
 
     init(@ViewBuilder content: @escaping @MainActor (LibraryStore, PlayerStore) -> Content) {
@@ -204,6 +206,8 @@ struct PreviewShell<Content: View>: View {
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: player)
         _lyricsSettings = StateObject(wrappedValue: LyricsSettingsStore(fileURL: nil, observeRoute: false))
+        _theme = StateObject(wrappedValue: ThemeStore(fileURL: nil))
+        _ui = StateObject(wrappedValue: AppUIState())
         self.content = content
     }
 
@@ -212,6 +216,8 @@ struct PreviewShell<Content: View>: View {
             .environmentObject(library)
             .environmentObject(player)
             .environmentObject(lyricsSettings)
+            .environmentObject(theme)
+            .environmentObject(ui)
             .tint(Theme.accent)
     }
 }

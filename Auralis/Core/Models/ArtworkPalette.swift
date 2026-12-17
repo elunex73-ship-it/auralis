@@ -79,7 +79,7 @@ struct ArtworkPalette: Sendable, Equatable, Hashable {
     /// Samples the image at 24x24 and builds a small, readable palette.
     /// The work is deliberately tiny so it can run on the main actor.
     static func extract(from image: UIImage) -> ArtworkPalette {
-        guard let cgImage = image.cgImage else { return .aurora }
+        guard let cgImage = image.cgImage else { return Theme.ambientPalette }
 
         let width = 24
         let height = 24
@@ -100,7 +100,7 @@ struct ArtworkPalette: Sendable, Equatable, Hashable {
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drewImage else { return .aurora }
+        guard drewImage else { return Theme.ambientPalette }
 
         var totalR = 0.0
         var totalG = 0.0
@@ -138,7 +138,7 @@ struct ArtworkPalette: Sendable, Equatable, Hashable {
             buckets[bucketIndex].b += b * weight
         }
 
-        guard totalCount > 0 else { return .aurora }
+        guard totalCount > 0 else { return Theme.ambientPalette }
 
         let average = RGBColor(totalR / totalCount, totalG / totalCount, totalB / totalCount)
         let ranked = buckets.enumerated()
@@ -177,7 +177,7 @@ struct ArtworkPalette: Sendable, Equatable, Hashable {
 
         // If the cover is nearly monochrome, nudge the accent so controls stay vivid.
         if accentSource.saturationBoosted < 0.15 {
-            accent = accent.mixed(with: ArtworkPalette.aurora.accent, amount: 0.45)
+            accent = accent.mixed(with: Theme.ambientPalette.accent, amount: 0.45)
         }
 
         return ArtworkPalette(primary: average, secondary: secondary, accent: accent, deep: deep)

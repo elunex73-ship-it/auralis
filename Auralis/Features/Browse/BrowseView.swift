@@ -32,6 +32,7 @@ struct BrowseView: View {
                 }
             }
             .navigationTitle("Browse")
+            .profileToolbarButton()
             .appDestinations()
         }
         .task {
@@ -185,17 +186,20 @@ struct GenreCard: View {
 private struct BrowsePreviewHost: View {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
+    @StateObject private var ui: AppUIState
 
     init() {
         let library = PreviewData.library()
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: PreviewData.player(library: library))
+        _ui = StateObject(wrappedValue: AppUIState())
     }
 
     var body: some View {
         BrowseView(model: .preview)
             .environmentObject(library)
             .environmentObject(player)
+            .environmentObject(ui)
             .tint(Theme.accent)
     }
 }

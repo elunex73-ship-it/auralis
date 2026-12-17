@@ -11,6 +11,14 @@ struct Artist: Identifiable, Codable, Hashable, Sendable {
     let followerCount: Int?
     let trackCount: Int?
     let permalink: URL?
+    /// Public Spotify monthly listeners, when known (from the public kworb list).
+    var monthlyListeners: Int? = nil
+    /// Spotify artist ID for artists found through the public stats.fm search.
+    var spotifyArtistID: String? = nil
+
+    /// True for a popular artist result that is not an Audius account. Its page
+    /// searches the Audius catalog for songs by this artist instead.
+    var isPopularProfile: Bool { spotifyArtistID != nil }
 
     var handleLabel: String? {
         guard let handle, !handle.isEmpty else { return nil }

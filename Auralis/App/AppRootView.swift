@@ -5,12 +5,15 @@ import SwiftUI
 @MainActor
 struct AppRootView: View {
     @EnvironmentObject private var startup: StartupCoordinator
+    @EnvironmentObject private var theme: ThemeStore
+    @EnvironmentObject private var ui: AppUIState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             if startup.isFinished {
                 RootView()
+                    .id(theme.theme)
                     .transition(.opacity)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("main-ui")
@@ -26,6 +29,14 @@ struct AppRootView: View {
         )
         .onAppear {
             startup.start()
+        }
+        .sheet(item: $ui.activeSheet) { sheet in
+            switch sheet {
+            case .profile:
+                ProfileView()
+            case .settings:
+                SettingsView(currentLyrics: ui.settingsLyrics)
+            }
         }
     }
 }

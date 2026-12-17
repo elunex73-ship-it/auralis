@@ -195,7 +195,7 @@ struct NowPlayingBackground: View {
 }
 
 #Preview("Ambient Background") {
-    AmbientBackground(palette: .aurora)
+    AmbientBackground(palette: Theme.ambientPalette)
         .overlay {
             Text("Ambient background")
                 .font(Theme.rounded(.title, weight: .bold))
@@ -203,7 +203,7 @@ struct NowPlayingBackground: View {
 }
 
 #Preview("Now Playing Background") {
-    NowPlayingBackground(palette: .aurora)
+    NowPlayingBackground(palette: Theme.ambientPalette)
         .overlay {
             Text("Now Playing background")
                 .font(Theme.rounded(.title, weight: .bold))

@@ -149,6 +149,9 @@ struct ArtistDetailView: View {
 
     private var statsText: String {
         var parts: [String] = []
+        if let monthly = artist.monthlyListeners {
+            parts.append("\(TimeFormat.compactCount(monthly)) monthly listeners")
+        }
         if let followers = artist.followerCount {
             parts.append("\(TimeFormat.compactCount(followers)) followers")
         }

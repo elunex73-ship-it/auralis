@@ -9,10 +9,10 @@ import UIKit
 struct LyricsView: View {
     @EnvironmentObject private var player: PlayerStore
     @EnvironmentObject private var settings: LyricsSettingsStore
+    @EnvironmentObject private var ui: AppUIState
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var controller: LyricsController
-    @State private var showSettings = false
     private let previewState: LyricsController.State?
 
     init(previewState: LyricsController.State? = nil) {
@@ -28,9 +28,6 @@ struct LyricsView: View {
                 topBar
                 content
             }
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(currentLyrics: controller.loadedLyrics)
         }
         .onAppear { loadCurrent() }
         .onChange(of: player.currentTrack?.id) { _, _ in loadCurrent() }
@@ -96,7 +93,7 @@ struct LyricsView: View {
 
             Button {
                 Haptics.tap()
-                showSettings = true
+                ui.openSettings(currentLyrics: controller.loadedLyrics)
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 17, weight: .semibold))
@@ -195,7 +192,7 @@ struct LyricsView: View {
                 )
                 Button("Lyrics settings") {
                     Haptics.tap()
-                    showSettings = true
+                    ui.openSettings(currentLyrics: controller.loadedLyrics)
                 }
                 .glassButtonStyle()
             }
@@ -233,7 +230,7 @@ struct LyricsView: View {
 
                     Button("Lyrics settings") {
                         Haptics.tap()
-                        showSettings = true
+                        ui.openSettings(currentLyrics: controller.loadedLyrics)
                     }
                     .glassButtonStyle()
                 }

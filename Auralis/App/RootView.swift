@@ -6,9 +6,9 @@ import SwiftUI
 @MainActor
 struct RootView: View {
     @EnvironmentObject private var player: PlayerStore
+    @EnvironmentObject private var ui: AppUIState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var selection: AppTab = .listen
     @State private var isNowPlayingPresented = false
     @Namespace private var nowPlayingNamespace
 
@@ -33,14 +33,14 @@ struct RootView: View {
     private var shell: some View {
         if #available(iOS 26.0, *) {
             LiquidGlassTabShell(
-                selection: $selection,
+                selection: $ui.selectedTab,
                 showMiniPlayer: !isNowPlayingPresented,
                 namespace: nowPlayingNamespace,
                 onExpandMiniPlayer: openNowPlaying
             )
         } else {
             ClassicTabShell(
-                selection: $selection,
+                selection: $ui.selectedTab,
                 showMiniPlayer: !isNowPlayingPresented,
                 namespace: nowPlayingNamespace,
                 onExpandMiniPlayer: openNowPlaying
@@ -71,12 +71,16 @@ private struct RootPreviewHost: View {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
     @StateObject private var lyricsSettings: LyricsSettingsStore
+    @StateObject private var theme: ThemeStore
+    @StateObject private var ui: AppUIState
 
     init() {
         let library = PreviewData.library()
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: PreviewData.player(library: library))
         _lyricsSettings = StateObject(wrappedValue: LyricsSettingsStore(fileURL: nil, observeRoute: false))
+        _theme = StateObject(wrappedValue: ThemeStore(fileURL: nil))
+        _ui = StateObject(wrappedValue: AppUIState())
     }
 
     var body: some View {
@@ -84,6 +88,8 @@ private struct RootPreviewHost: View {
             .environmentObject(library)
             .environmentObject(player)
             .environmentObject(lyricsSettings)
+            .environmentObject(theme)
+            .environmentObject(ui)
             .tint(Theme.accent)
     }
 }

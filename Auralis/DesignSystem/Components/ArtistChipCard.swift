@@ -22,11 +22,27 @@ struct ArtistChipCard: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .frame(width: width)
+
+            if let listeners = artist.monthlyListeners {
+                Text("\(TimeFormat.compactCount(listeners)) monthly listeners")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: width)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Artist: \(artist.displayName)")
+        .accessibilityLabel(accessibilityText)
         .accessibilityHint("Double tap to open the artist page.")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var accessibilityText: String {
+        if let listeners = artist.monthlyListeners {
+            return "Artist: \(artist.displayName), \(TimeFormat.compactCount(listeners)) monthly listeners"
+        }
+        return "Artist: \(artist.displayName)"
     }
 }
 
