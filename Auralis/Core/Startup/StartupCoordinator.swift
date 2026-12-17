@@ -225,20 +225,40 @@ final class StartupCoordinator: ObservableObject {
         case timedOut
     }
 
+    /// Resumes a continuation exactly once from whichever task finishes first.
+    /// A task group cannot be used here: it waits for every child before it
+    /// returns, so a hung step would defeat the timeout.
+    private final class StepGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<StepResult, Never>?
+
+        init(_ continuation: CheckedContinuation<StepResult, Never>) {
+            self.continuation = continuation
+        }
+
+        func resume(_ result: StepResult) {
+            lock.lock()
+            let continuation = self.continuation
+            self.continuation = nil
+            lock.unlock()
+            continuation?.resume(returning: result)
+        }
+    }
+
     private func runStep(_ step: StartupStep, timeout: TimeInterval) async -> String? {
-        let result = await withTaskGroup(of: StepResult.self) { group -> StepResult in
-            group.addTask { @MainActor in
-                let message = await step.run()
-                return .finished(message)
+        let run = step.run
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<StepResult, Never>) in
+            let gate = StepGate(continuation)
+            let stepTask = Task { @MainActor in
+                let message = await run()
+                gate.resume(.finished(message))
             }
-            group.addTask {
+            Task {
                 let nanoseconds = UInt64(max(timeout, 0.05) * 1_000_000_000)
                 try? await Task.sleep(nanoseconds: nanoseconds)
-                return .timedOut
+                stepTask.cancel()
+                gate.resume(.timedOut)
             }
-            guard let first = await group.next() else { return .timedOut }
-            group.cancelAll()
-            return first
         }
 
         switch result {
