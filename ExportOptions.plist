@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Template for manual signed exports. Copy, fill in your team ID, and pass it
+	with EXPORT_OPTIONS_PLIST=/path/to/ExportOptions.plist ./build_ipa.sh
+
+	Common values for "method":
+	  development      - install on registered development devices
+	  ad-hoc           - install on registered devices with a distribution profile
+	  app-store-connect - upload to App Store Connect / TestFlight
+	  release-testing  - TestFlight-only distribution
+	  debugging        - development-style export for debugging
+	-->
+	<key>method</key>
+	<string>development</string>
+	<key>destination</key>
+	<string>export</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>teamID</key>
+	<string>YOUR_TEAM_ID</string>
+	<key>stripSwiftSymbols</key>
+	<true/>
+	<key>compileBitcode</key>
+	<false/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>

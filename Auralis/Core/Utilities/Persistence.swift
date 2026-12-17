@@ -1,0 +1,28 @@
+import Foundation
+
+/// Locations for the two small JSON files Auralis keeps on device.
+enum Persistence {
+    static var applicationSupportDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base.appendingPathComponent("Auralis", isDirectory: true)
+    }
+
+    static func libraryURL() -> URL {
+        applicationSupportDirectory.appendingPathComponent("library.json", isDirectory: false)
+    }
+
+    static func playerStateURL() -> URL {
+        applicationSupportDirectory.appendingPathComponent("player-state.json", isDirectory: false)
+    }
+
+    static func lyricsSettingsURL() -> URL {
+        applicationSupportDirectory.appendingPathComponent("lyrics-settings.json", isDirectory: false)
+    }
+
+    static var cachesDirectory: URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base.appendingPathComponent("Auralis", isDirectory: true)
+    }
+}

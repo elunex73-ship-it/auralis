@@ -1,0 +1,119 @@
+name: Auralis iOS IPA
+
+# Builds the native SwiftUI Auralis app on a GitHub-hosted macOS 26 runner,
+# runs the unit tests on an iPhone simulator, archives without code signing,
+# packs Payload/Auralis.app into Auralis.ipa, and uploads it as an artifact.
+#
+# Start it from the Actions tab (Run workflow) or push to main/master.
+# Download: Actions -> this run -> Artifacts -> Auralis-unsigned-ipa.
+#
+# The .ipa is unsigned. Sign it with AltStore, SideStore, or Sideloadly on a
+# Mac or Windows PC before installing it on an iPhone (see Auralis/README.md).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auralis-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unsigned-ipa:
+    name: Test, archive, and package
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Locate the Auralis project
+        run: |
+          if [ -f "Auralis/build_ipa.sh" ]; then
+            AURALIS_DIR="$GITHUB_WORKSPACE/Auralis"
+          else
+            AURALIS_DIR="$GITHUB_WORKSPACE"
+          fi
+          echo "AURALIS_DIR=$AURALIS_DIR" >> "$GITHUB_ENV"
+          echo "Project folder: $AURALIS_DIR"
+          ls -la "$AURALIS_DIR"
+
+      - name: Run unit tests on an iPhone simulator
+        run: |
+          set -euo pipefail
+          UDID="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          for runtime, devices in data.items():
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  if device.get("isAvailable", True) and device.get("name", "").startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone simulator found")
+          ')"
+          echo "Selected simulator: $UDID"
+          xcodebuild test \
+            -project "$AURALIS_DIR/Auralis.xcodeproj" \
+            -scheme Auralis \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/auralis-test-derived"
+
+      - name: Build unsigned IPA
+        env:
+          BUILD_DIR: ${{ runner.temp }}/auralis-build
+        run: |
+          bash "$AURALIS_DIR/build_ipa.sh"
+
+      - name: Verify IPA contents
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$RUNNER_TEMP/auralis-build"
+          IPA="$BUILD_DIR/Auralis-unsigned.ipa"
+          ls -lh "$IPA"
+          unzip -l "$IPA" > "$RUNNER_TEMP/auralis-ipa-list.txt"
+          head -n 25 "$RUNNER_TEMP/auralis-ipa-list.txt"
+          grep -q "Payload/Auralis.app/Auralis$" "$RUNNER_TEMP/auralis-ipa-list.txt"
+          grep -q "Payload/Auralis.app/Info.plist" "$RUNNER_TEMP/auralis-ipa-list.txt"
+          grep -q "Payload/Auralis.app/Assets.car" "$RUNNER_TEMP/auralis-ipa-list.txt"
+          grep -q "Payload/Auralis.app/PrivacyInfo.xcprivacy" "$RUNNER_TEMP/auralis-ipa-list.txt"
+          echo "IPA structure looks complete."
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auralis-unsigned-ipa
+          path: ${{ runner.temp }}/auralis-build/Auralis-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Write download steps into the run summary
+        if: success()
+        run: |
+          {
+            echo "## Auralis.ipa is ready"
+            echo ""
+            echo "1. On this run page, scroll to **Artifacts** at the bottom."
+            echo "2. Download **Auralis-unsigned-ipa** (the browser saves it as a .zip)."
+            echo "3. Unzip it to get \`Auralis.ipa\`."
+            echo "4. Sign and install it with AltStore, SideStore, or Sideloadly (see \`Auralis/README.md\`)."
+            echo ""
+            echo "The file is **unsigned**. iOS will not install it until a sideloading tool signs it with your Apple ID."
+            echo "A free Apple ID gives 7-day installs and at most 3 sideloaded apps."
+            echo "Building with Xcode 26 or newer includes the Liquid Glass design on iOS 26 devices."
+          } >> "$GITHUB_STEP_SUMMARY"
