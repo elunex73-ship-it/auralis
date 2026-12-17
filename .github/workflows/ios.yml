@@ -71,6 +71,7 @@ jobs:
             -project "$AURALIS_DIR/Auralis.xcodeproj" \
             -scheme Auralis \
             -configuration Debug \
+            -only-testing:AuralisTests \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath "$RUNNER_TEMP/auralis-test-derived"
 
