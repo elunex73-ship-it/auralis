@@ -27,7 +27,7 @@ concurrency:
 jobs:
   unsigned-ipa:
     name: Test, archive, and package
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 45
 
     steps:
