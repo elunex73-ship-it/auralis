@@ -37,7 +37,7 @@ final class NowPlayingCoordinator {
             }
             let position = seekEvent.positionTime
             Task { @MainActor [weak self] in
-                self?.handlers?.onSeek?(position)
+                self?.handlers?.onSeek(position)
             }
             return .success
         }
