@@ -39,7 +39,9 @@ if ! command -v xcodebuild >/dev/null 2>&1; then
     exit 1
 fi
 
-XCODE_VERSION="$(xcodebuild -version | head -n 1 | awk '{print $2}')"
+XCODE_OUTPUT="$(xcodebuild -version)"
+# awk reads every line, so xcodebuild never gets SIGPIPE (which makes it throw).
+XCODE_VERSION="$(printf '%s\n' "$XCODE_OUTPUT" | awk 'NR == 1 {print $2}')"
 XCODE_MAJOR="${XCODE_VERSION%%.*}"
 if [[ -z "${XCODE_MAJOR:-}" ]] || (( XCODE_MAJOR < 26 )); then
     echo "warning: Xcode 26+ is recommended. Xcode ${XCODE_VERSION:-unknown} may not know the iOS 26 SDK or Liquid Glass APIs." >&2
@@ -119,7 +121,7 @@ PLIST
         -exportPath "$EXPORT_DIR" \
         -allowProvisioningUpdates
 
-    IPA_PATH="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -n 1)"
+    IPA_PATH="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' -print -quit)"
     if [[ -z "$IPA_PATH" ]]; then
         echo "error: exportArchive finished but no .ipa was found in $EXPORT_DIR" >&2
         exit 1
