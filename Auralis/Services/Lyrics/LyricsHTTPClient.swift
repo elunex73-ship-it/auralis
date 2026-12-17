@@ -38,12 +38,53 @@ actor LyricsHTTPClient {
         }
     }
 
-    func get(_ url: URL, accept: String = "application/json") async throws -> LyricsHTTPResponse {
+    func get(
+        _ url: URL,
+        accept: String = "application/json",
+        headers: [String: String] = [:]
+    ) async throws -> LyricsHTTPResponse {
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.httpMethod = "GET"
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(accept, forHTTPHeaderField: "Accept")
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        return try await perform(request)
+    }
 
+    /// Fetches text (TTML, LRC and similar) from a provider's result URL.
+    func getText(
+        _ url: URL,
+        accept: String = "text/plain, application/xml, text/xml, */*",
+        headers: [String: String] = [:]
+    ) async throws -> String {
+        let response = try await get(url, accept: accept, headers: headers)
+        let text = String(data: response.data, encoding: .utf8)
+            ?? String(decoding: response.data, as: UTF8.self)
+        guard !text.isEmpty else { throw LyricsProviderError.decoding }
+        return text
+    }
+
+    /// Sends a small JSON body (for example QQ Music's lyric request).
+    func postJSON(
+        _ url: URL,
+        body: Data,
+        headers: [String: String] = [:]
+    ) async throws -> LyricsHTTPResponse {
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.httpMethod = "POST"
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        return try await perform(request)
+    }
+
+    private func perform(_ request: URLRequest) async throws -> LyricsHTTPResponse {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {

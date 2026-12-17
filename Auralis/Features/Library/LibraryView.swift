@@ -7,6 +7,7 @@ struct LibraryView: View {
 
     @State private var showCreateSheet = false
     @State private var showSettings = false
+    @State private var showSpotifyImport = false
 
     var body: some View {
         NavigationStack {
@@ -38,14 +39,25 @@ struct LibraryView: View {
                     .accessibilityLabel("Settings")
                     .accessibilityHint("Opens lyric styles, timing and sources.")
 
-                    Button {
-                        Haptics.tap()
-                        showCreateSheet = true
+                    Menu {
+                        Button {
+                            Haptics.tap()
+                            showCreateSheet = true
+                        } label: {
+                            Label("New Playlist", systemImage: "plus")
+                        }
+
+                        Button {
+                            Haptics.tap()
+                            showSpotifyImport = true
+                        } label: {
+                            Label("Import from Spotify", systemImage: "square.and.arrow.down")
+                        }
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("New playlist")
-                    .accessibilityHint("Creates a playlist saved on this device.")
+                    .accessibilityLabel("Add")
+                    .accessibilityHint("Creates a playlist or imports one from Spotify.")
                 }
             }
             .sheet(isPresented: $showCreateSheet) {
@@ -53,6 +65,9 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+            }
+            .sheet(isPresented: $showSpotifyImport) {
+                SpotifyImportView()
             }
             .appDestinations()
         }

@@ -75,6 +75,34 @@ struct LyricsCreditsView: View {
             )
 
             SourceCreditCard(
+                name: "BiniLyrics",
+                badge: "Word + line",
+                text: "TTML lyrics from the lrc.red catalogue with word or line timing. Auralis searches by title, artist and duration, keeps a result within 4 seconds of the song length, and links the TTML file. Ported from the reference Spotify mod's BiniLyrics source.",
+                homepage: LyricsProviderID.bini.homepage
+            )
+
+            SourceCreditCard(
+                name: "NetEase Cloud Music",
+                badge: "Word + line",
+                text: "Word-timed (YRC) and line-timed lyrics from NetEase Cloud Music, used for songs other sources only time by line. A recording is only used when its artist and length agree with the track (within 3 seconds). Ported from the reference Spotify mod's NetEase source.",
+                homepage: LyricsProviderID.netease.homepage
+            )
+
+            SourceCreditCard(
+                name: "KuGou",
+                badge: "Word",
+                text: "Word-timed KRC lyrics from KuGou for Mandarin, Cantonese and other Asian songs. User uploads are skipped and a recording is only used when title, singer and length agree with the track. Ported from the reference Spotify mod's KuGou source.",
+                homepage: LyricsProviderID.kugou.homepage
+            )
+
+            SourceCreditCard(
+                name: "QQ Music",
+                badge: "Line",
+                text: "Line-timed LRC lyrics from QQ Music for Mandarin, Cantonese and other Asian songs. A recording is only used when title, singer and length agree with the track. Ported from the reference Spotify mod's QQ Music source.",
+                homepage: LyricsProviderID.qqmusic.homepage
+            )
+
+            SourceCreditCard(
                 name: "Unison",
                 badge: "Not used",
                 text: UnisonPolicy.note,
@@ -199,7 +227,7 @@ struct LyricsCreditsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("License notes", systemImage: "doc.text")
                     .font(Theme.rounded(.headline, weight: .bold))
-                Text("Auralis does not host lyrics. It fetches them from the services above and caches them on this device for offline play. Lyric text and timings belong to their authors and services. LRCLIB Lyricsfile data is CC0; AMLL TTML DB original data is CC0 1.0 and third-party lyrics follow their original terms; lrcmux code is MIT and its data comes from upstream services.")
+                Text("Auralis does not host lyrics. It fetches them from the services above and caches them on this device for offline play. Lyric text and timings belong to their authors and services. LRCLIB Lyricsfile data is CC0; AMLL TTML DB original data is CC0 1.0 and third-party lyrics follow their original terms; lrcmux code is MIT and its data comes from upstream services. BiniLyrics, NetEase, KuGou and QQ Music are asked through their public web endpoints and their lyrics remain the property of their services and contributors.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

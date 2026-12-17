@@ -116,6 +116,29 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Adds a playlist with its matched songs (used by Spotify import).
+    @discardableResult
+    func importPlaylist(name: String, notes: String? = nil, tracks: [Track]) -> UserPlaylist {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let playlist = UserPlaylist(
+            name: trimmed.isEmpty ? "Imported Playlist" : trimmed,
+            notes: notes,
+            tracks: tracks
+        )
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist
+    }
+
+    /// Adds a favorite when it is missing. Returns true when it was added.
+    @discardableResult
+    func addFavorite(_ track: Track) -> Bool {
+        guard !isFavorite(track.id) else { return false }
+        favoriteTracks.insert(track, at: 0)
+        save()
+        return true
+    }
+
     @discardableResult
     func renamePlaylist(id: UUID, name: String, notes: String? = nil) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -182,6 +205,15 @@ final class LibraryStore: ObservableObject {
             save()
             return false
         }
+        followedArtists.insert(artist, at: 0)
+        save()
+        return true
+    }
+
+    /// Adds a followed artist when it is missing. Returns true when it was added.
+    @discardableResult
+    func addFollowedArtist(_ artist: Artist) -> Bool {
+        guard !isFollowing(artist.id) else { return false }
         followedArtists.insert(artist, at: 0)
         save()
         return true

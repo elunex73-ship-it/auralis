@@ -100,7 +100,11 @@ actor LyricsService {
         let list: [any LyricsProvider] = providers ?? [
             LRCLIBLyricsProvider(),
             AMLLLyricsProvider(),
-            LRCMuxLyricsProvider()
+            LRCMuxLyricsProvider(),
+            BiniLyricsProvider(),
+            NetEaseLyricsProvider(),
+            KuGouLyricsProvider(),
+            QQMusicLyricsProvider()
         ]
         var registry: [LyricsProviderID: any LyricsProvider] = [:]
         for provider in list {
