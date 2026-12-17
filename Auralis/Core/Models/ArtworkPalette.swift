@@ -177,7 +177,7 @@ struct ArtworkPalette: Sendable, Equatable, Hashable {
 
         // If the cover is nearly monochrome, nudge the accent so controls stay vivid.
         if accentSource.saturationBoosted < 0.15 {
-            accent = accent.mixed(with: .aurora.accent, amount: 0.45)
+            accent = accent.mixed(with: ArtworkPalette.aurora.accent, amount: 0.45)
         }
 
         return ArtworkPalette(primary: average, secondary: secondary, accent: accent, deep: deep)
