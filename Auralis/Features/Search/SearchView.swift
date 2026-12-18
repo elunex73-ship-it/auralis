@@ -43,7 +43,7 @@ struct SearchView: View {
                 library.recordSearch(model.query)
             }
             .task(id: model.query) {
-                await model.searchDebounced()
+                await model.searchDebounced(signals: LibraryArtistSignals.current(in: library))
             }
             .onChange(of: model.completedQuery) { _, term in
                 if let term, !term.isEmpty {
@@ -179,7 +179,7 @@ struct SearchView: View {
                     message: error,
                     actionTitle: "Try again"
                 ) {
-                    Task { await model.retry() }
+                    Task { await model.retry(signals: LibraryArtistSignals.current(in: library)) }
                 }
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -190,7 +190,7 @@ struct SearchView: View {
                     style: .info,
                     actionTitle: "Retry"
                 ) {
-                    Task { await model.retry() }
+                    Task { await model.retry(signals: LibraryArtistSignals.current(in: library)) }
                 }
                 .padding(.horizontal, Theme.pagePadding)
             }
@@ -220,24 +220,52 @@ struct SearchView: View {
     }
 
     private func artistSection(_ artists: [Artist]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let best = artists.first
+        let others = Array(artists.dropFirst())
+
+        return VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: "Artists")
                 .padding(.horizontal, Theme.pagePadding)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(artists) { artist in
-                        NavigationLink(value: AppRoute.artist(artist)) {
-                            ArtistChipCard(artist: artist)
-                        }
-                        .buttonStyle(PressableButtonStyle())
-                        .simultaneousGesture(TapGesture().onEnded {
-                            library.recordSearch(model.trimmedQuery)
-                        })
-                    }
+            if let best {
+                NavigationLink(value: AppRoute.artist(best)) {
+                    BestMatchArtistCard(artist: best)
                 }
+                .buttonStyle(PressableButtonStyle())
+                .simultaneousGesture(TapGesture().onEnded {
+                    library.recordSearch(model.trimmedQuery)
+                })
                 .padding(.horizontal, Theme.pagePadding)
-                .padding(.vertical, 4)
+            }
+
+            if !others.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Other artists with this name")
+                        .font(Theme.rounded(.subheadline, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, Theme.pagePadding)
+
+                    GlassCard(padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(others.enumerated()), id: \.offset) { index, artist in
+                                NavigationLink(value: AppRoute.artist(artist)) {
+                                    ArtistDisambiguationRow(artist: artist)
+                                }
+                                .buttonStyle(PressableButtonStyle())
+                                .simultaneousGesture(TapGesture().onEnded {
+                                    library.recordSearch(model.trimmedQuery)
+                                })
+
+                                if index < others.count - 1 {
+                                    Divider()
+                                        .padding(.leading, 74)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.pagePadding)
+                }
             }
         }
     }

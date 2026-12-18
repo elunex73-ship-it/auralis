@@ -100,8 +100,8 @@ These endpoints were exercised live on 17 Dec 2026; see “Unverified and assump
 - **Queue:** sequential, shuffled (current track stays first), play next, add to queue, jump to any up-next song, remove one, clear up next. Pure `PlaybackQueue` math is unit tested.
 - **Spotify import:** Library → “+” → **Import from Spotify** signs in with Spotify's official Web API (OAuth 2.0 PKCE, no client secret stored) using the listener's own free Spotify developer app and a `auralis://spotify-callback` redirect. It lists the account's playlists, Liked Songs and followed artists; each chosen song is searched in the Audius catalogue by title, artist and length (`SpotifyTrackMatcher`) and saved as a local playlist or favorite, and artists are followed on Audius. Songs not on Audius are skipped and reported. Spotify audio is never played. Only the Spotify Client ID is saved (`spotify-import.json`); tokens stay in memory for the session.
 - **Library and playlists:** favorites, local playlists (create, add/remove songs, rename, notes, delete), recently played, followed artists, recent searches. Saved as JSON in Application Support.
-- **Discovery and search:** trending shelves, genres, trending playlists, full search with a 350 ms debounce and stale-response protection. Artist results put popular artists first using the public stats.fm API (`api.stats.fm`) and show public Spotify monthly listeners when the artist is in the public kworb top-artist list (`kworb.net/spotify/listeners.html`, fetched at most once a day and cached in `Caches/Auralis/monthly-listeners.json`). For example, “alex g” returns Alex G first with about 8.8M monthly listeners. Popular artists that are not Audius accounts open a page built from Audius songs matched to that artist name.
-- **Artist / album / playlist pages:** profile, stats (monthly listeners when known), bio, follow, top tracks, releases, play/shuffle, track lists with add-to-playlist and queue actions.
+- **Discovery and search:** trending shelves, genres, trending playlists, full search with a 350 ms debounce and stale-response protection. Artist results use the public **MusicBrainz** catalog (no API key) plus the listener's library, history and the Audius catalog. The top result appears as a **“Best match” glass card**, and other artists with the same name appear below with disambiguation details from MusicBrainz: country, active years and genres. For example, “alex g” puts Alex G (US, 1993–present, indie rock) first. The ranking score combines MusicBrainz relevance, the MusicBrainz ID and disambiguation, source order, library affinity and catalog depth, with tunable weights in `ArtistRankingWeights`. MusicBrainz requests send an identifying User-Agent and are limited to one per second; rankings are cached for 24 hours in `Caches/Auralis/ArtistRanking`. Artists that are not Audius accounts open a MusicBrainz profile page that lists any matching songs from the Audius catalog and links to MusicBrainz.
+- **Artist / album / playlist pages:** profile, MusicBrainz details (disambiguation, country, years, genres, link), bio, followers/tracks when known, follow, top tracks, releases, play/shuffle, track lists with add-to-playlist and queue actions.
 - **Profile and settings:** a profile button in the top-left corner of every main tab opens a profile sheet with library totals (favorites, playlists, following), links to Settings, Spotify import, lyrics credits and Favorites. Settings has a **Color theme** option with six themes (Rose, Ocean, Violet, Emerald, Amber, Slate). The choice is saved in `theme.json` in Application Support and changes the accent colors, gradients and background glow across the app.
 - **Background audio and system controls:** `AVAudioSession` category `.playback` with `UIBackgroundModes` audio; `MPNowPlayingInfoCenter` metadata/artwork/position; `MPRemoteCommandCenter` play, pause, toggle, next, previous, and change-playback-position.
 - **AirPlay:** `AVRoutePickerView` in Now Playing; `AVPlayer.allowsExternalPlayback = true`; audio session allows AirPlay.
@@ -119,7 +119,7 @@ These endpoints were exercised live on 17 Dec 2026; see “Unverified and assump
 
 **Not included:** local audio file import, equalizer, offline track downloads, podcasts/audiobooks, Auralis accounts/cloud sync, social features, widgets, Siri/Shortcuts, recommendation tuning beyond Audius trending, Spotify audio playback, and a Spicy Lyrics provider (no documented public API; see section 10).
 
-**Note on the reference IPA:** the reference Spotify IPA is a modified Spotify client; it contains no music catalogue, user library, artist data, monthly-listener data or lyric files (Spotify serves those from its own servers at runtime). The monthly listeners seen in the mod come from Spotify's live app UI, not from files inside the IPA. Auralis therefore does not and cannot copy catalogue or listener data out of the IPA. Its music and artist data come from the public Audius API, popular-artist ranking from the public stats.fm API and monthly listeners from the public kworb list, the listener's own Spotify data comes from Spotify's official Web API after sign-in, and the lyrics come from the providers above, including the four sources ported from the reference mod's PwEevee tweak.
+**Note on the reference IPA:** the reference Spotify IPA is a modified Spotify client; it contains no music catalogue, user library, artist data, listener data or lyric files (Spotify serves those from its own servers at runtime). Auralis therefore does not and cannot copy catalogue, artist or listener data out of the IPA. Its music and artist data come from the public Audius API and the public MusicBrainz catalog, the listener's own Spotify data comes from Spotify's official Web API after sign-in, and the lyrics come from the providers above, including the four sources ported from the reference mod's PwEevee tweak.
 
 ---
 
@@ -145,7 +145,7 @@ Auralis/ (repo root or workspace folder)
 │   │   ├── Glass/      GlassSurface, GlassButtonStyles
 │   │   └── Components/ GlassCard, GlassCircleButton, ScrubBar, ArtworkView, MosaicArtworkView,
 │   │                   DynamicBackground, TrackRow, TrackCard, PlaylistCard, UserPlaylistCard,
-│   │                   ArtistChipCard, SectionHeader, EmptyStateView, ErrorBanner
+│   │                   ArtistMatchCard, ArtistChipCard, SectionHeader, EmptyStateView, ErrorBanner
 │   ├── Features/
 │   │   ├── ListenNow/  ListenNowView + ListenNowViewModel
 │   │   ├── Browse/     BrowseView, GenreDetailView + view models
@@ -167,7 +167,7 @@ Auralis/ (repo root or workspace folder)
 │   │   ├── Storage/    ArtworkCache
 │   │   └── CarPlay/    CarPlaySceneDelegate + CarPlayCoordinator
 │   └── Resources/      Assets.xcassets (icon, launch mark, colors), LaunchScreen.storyboard, PrivacyInfo.xcprivacy
-├── AuralisTests/       PlaybackQueueTests, TimeFormatTests, LyricsTests
+├── AuralisTests/       PlaybackQueueTests, TimeFormatTests, LyricsTests, ArtistRankingTests
 ├── AuralisUITests/     LaunchScreenUITests
 ├── Config/Info.plist
 ├── Auralis.xcodeproj/  project.pbxproj + shared Auralis scheme
@@ -249,6 +249,7 @@ Auralis/
 │   │   │   └── GlassSurface.swift
 │   │   └── Components/
 │   │       ├── ArtistChipCard.swift
+│   │       ├── ArtistMatchCard.swift
 │   │       ├── ArtworkView.swift
 │   │       ├── DynamicBackground.swift
 │   │       ├── EmptyStateView.swift
@@ -318,6 +319,7 @@ Auralis/
 │       │   └── NowPlayingCoordinator.swift
 │       ├── CarPlay/CarPlaySceneDelegate.swift
 │       ├── Catalog/
+│       │   ├── ArtistCatalogService.swift
 │       │   ├── AudiusClient.swift
 │       │   ├── AudiusDTOs.swift
 │       │   ├── AudiusMapper.swift
@@ -340,6 +342,7 @@ Auralis/
 │       │       └── TTMLParser.swift
 │       └── Storage/ArtworkCache.swift
 ├── AuralisTests/
+│   ├── ArtistRankingTests.swift
 │   ├── LyricsTests.swift
 │   ├── PlaybackQueueTests.swift
 │   └── TimeFormatTests.swift
@@ -373,7 +376,7 @@ Auralis/
 2. Select the **Auralis** target → **Signing & Capabilities**.
 3. Pick your **Team** (paid or free personal team). If Xcode says the bundle ID is unavailable, change `PRODUCT_BUNDLE_IDENTIFIER` from `com.example.auralis` to a unique reverse-DNS ID (and matching `com.example.auralis.tests`). Keep the ID stable across re-signs so on-device data is preserved.
 4. Choose an iOS 26 simulator/device (or an older simulator to exercise the fallback UI) and press **Run**.
-5. `⌘U` runs the unit tests and UI tests: `PlaybackQueueTests` (queue, shuffle, repeat, editing, Codable repair), `TimeFormatTests`, `LyricsTests` (LRC/Lyricsfile/TTML parsing, real-timing quality, merge priority, cache round-trip, service order, calibration helpers), and `LaunchScreenUITests` (splash visible at launch, splash disappears after startup, cold-start launch metric). There are 44 unit test methods and 2 UI test methods.
+5. `⌘U` runs the unit tests and UI tests: `PlaybackQueueTests` (queue, shuffle, repeat, editing, Codable repair), `TimeFormatTests`, `LyricsTests` (LRC/Lyricsfile/TTML parsing, real-timing quality, merge priority, cache round-trip, service order, calibration helpers), `ArtistRankingTests` (ranking weights, scoring, MusicBrainz merge, disambiguation, library signals, deduplication), and `LaunchScreenUITests` (splash visible at launch, splash disappears after startup, cold-start launch metric). There are 53 unit test methods and 2 UI test methods.
 
 ### From the command line (macOS)
 
@@ -510,7 +513,7 @@ You need an unsigned or signed-for-your-device `Auralis.ipa` and a Windows or ma
 
 - **No ads, tracking, analytics, or third-party SDKs.** The app has no ad code, no upsell banners, no analytics calls, no crash reporter, no tracking domains, no SKAdNetwork identifiers, and no Auralis account system. It does not use UserDefaults or other required-reason APIs; `PrivacyInfo.xcprivacy` declares no tracking, no collected data, and no required-reason API usage. App Store privacy answers should be **“Data Not Collected.”** (The optional Spotify import uses the listener's own Spotify sign-in; see below.)
 - **Local data.** Favorites, playlists, history, followed artists, recent searches, and queue state stay on the device as JSON files. Artwork and catalog responses are cached locally. Lyric settings are saved as `lyrics-settings.json` in Application Support; found lyrics are cached in `Caches/Auralis/Lyrics` by artist + title + duration.
-- **Network.** Requests go to `api.audius.co` and the Audius stream/creator/mirror hosts returned by the API, plus artwork mirror hosts. Audius receives normal request data (such as IP address and app name) under its own privacy policy. Audio streams directly from Audius; Auralis does not host or proxy audio.
+- **Network.** Requests go to `api.audius.co` and the Audius stream/creator/mirror hosts returned by the API, plus artwork mirror hosts. Artist searches also go to `musicbrainz.org` (public open database, no account or key). Audius and MusicBrainz receive normal request data (such as IP address and the app User-Agent) under their own privacy policies. Audio streams directly from Audius; Auralis does not host or proxy audio.
 - **Spotify import requests.** Import is off unless the listener opens it and signs in. Sign-in uses Spotify's accounts page in `ASWebAuthenticationSession` (`accounts.spotify.com`) with OAuth 2.0 PKCE; Auralis never sees the Spotify password and stores no client secret. With the listener's consent, Auralis reads their playlists, Liked Songs and followed artists from `api.spotify.com` and sends song titles to `api.audius.co` to find matches. Tokens stay in memory and disappear when the app closes; only the Client ID is saved. The Access Token is never sent anywhere except Spotify, and Spotify's audio is never played or downloaded.
 - **Lyric requests.** Lyric requests go only to `lrclib.net`, `api.amll.dev`, `api.lrcmux.dev`, `lyrics-api.binimum.org` / `lrc.red`, `music.163.com` (NetEase), `krcs.kugou.com` / `lyrics.kugou.com`, and `c.y.qq.com` / `u.y.qq.com` (QQ Music). They send the song title, artist and duration (the `Track` model has no album field, so album is not sent), plus a `User-Agent` that identifies Auralis. No account, device ID, advertising ID, analytics, or ads are involved. The services see normal request data such as IP address under their own policies. Replace the placeholder contact in `LyricsHTTPClient.userAgent` before shipping.
 - **Lyric sources and terms.** The credits screen (Settings → Lyrics credits) names every source, license and community contributor link. Auralis does not host lyrics.
@@ -520,7 +523,7 @@ You need an unsigned or signed-for-your-device `Auralis.ipa` and a Windows or ma
   - **Unison** (`unison.betterlyrics.org`): reviewed and **not used**. Its terms allow API use only by individuals, non-profits, schools, libraries, public bodies, and open-source projects whose full source is public. Auralis is an app, so it does not call Unison.
   - **Spicy Lyrics** (`spicylyrics.org`): reviewed and **not used**. It has no documented public API for third-party apps. Auralis does not call, scrape, or reverse-engineer it. `Services/Lyrics/SpicyLyricsProvider.swift` is a marked extension point only; a provider will be added only if the maintainers grant API access or their terms allow it.
   - **BiniLyrics / lrc.red**, **NetEase Cloud Music**, **KuGou**, **QQ Music**: the lyric sources used by the reference Spotify mod (PwEevee, GPL-3.0). The four Swift providers are new code ported from the mod's source; no binary, asset or data file from any IPA is included. They call the same public web endpoints the mod calls and send only title, artist and duration. Their lyrics remain the property of those services and contributors. They can each be switched off in Settings → Lyric sources; the open databases (LRCLIB, AMLL, lrcmux) remain first in the default order.
-- **Popular artist data.** Search asks `api.stats.fm/api/v1/search` for the typed artist name (public, no key, no account data) to rank popular artists by name, follower count, image and Spotify artist ID. Monthly listener counts come from the public kworb page `kworb.net/spotify/listeners.html`, which lists Spotify's published monthly listeners for the top 2,500 artists; the parsed counts are cached on the device for one day. Counts exist only for artists on that public list; other artists show follower counts instead. These are third-party public sources and are not affiliated with Auralis; they may change or stop working.
+- **MusicBrainz artist catalog.** Artist search asks `musicbrainz.org/ws/2/artist/` for the typed artist name (public, no key, no account data). The reply gives the artist name, MBID, relevance score, disambiguation comment, country, type, active years and tags. Auralis sends the User-Agent `Auralis/1.0 (https://github.com/elunex73-ship-it/auralis)` and limits requests to at most one per second, as MusicBrainz asks. Rankings are cached on the device for 24 hours. MusicBrainz data is licensed CC0 / CC BY-NC-SA 3.0 per MusicBrainz; Auralis shows a link to the artist's MusicBrainz page. MusicBrainz is a third-party public source, not affiliated with Auralis, and may change or stop working.
 - **Original design and independence.** Auralis, its name, icon, launch mark, glass waveform, screens, and source code are original. No Spotify or other proprietary code, assets, branding, icons, fonts, or trademarks are used. Apple, Spotify, Audius, Spicy Lyrics, LRCLIB, AMLL, lrcmux, and Unison are trademarks or projects of their respective owners. **Auralis is independent and is not affiliated with, endorsed by, or sponsored by Spicy Lyrics or Spotify.**
 - **Music and lyric rights.** Tracks are streamed from the public Audius catalog; artists retain rights to their work. Credits & Source in Now Playing shows the catalog source, genre, duration, catalog ID, and a link/share action for the song's Audius page. Lyric text and timings belong to their authors and services. Before publishing or commercializing, review the [Audius API terms](https://docs.audius.org/), the lyric service terms above, and the license/terms of each track and lyric you surface.
 - **Name check.** “Auralis” is a working product name; do a trademark/App Store name search before shipping.
@@ -584,7 +587,8 @@ Notes: the SwiftUI `WindowGroup` continues to host the phone scene; adding only 
 - Reference IPA inspection (read-only): bundle identity, Info.plist keys, privacy manifest, extension/framework list, tracking domains, SDK fingerprints.
 - Live Audius API checks on 17 Dec 2026: trending tracks/shelves, genre query, track/artist/playlist search, trending playlists, user profile, user tracks/albums, playlist detail and tracks, artwork mirror construction, and stream redirects/range responses (`GET`). `HEAD` on the stream returned 403, so the app uses `GET` via `AVPlayer`.
 - Live lyric API checks on 17 Dec 2026: LRCLIB `/api/get` and `/api/search` (including word-synced `lyricsfile`), AMLL search + get (TTML with word timing, translations and `x-bg` background vocals), and lrcmux `/get` (word-timed JSON). Docs and terms pages for LRCLIB, AMLL, lrcmux, Unison and Spicy Lyrics were read; Spicy Lyrics was not called or scraped.
-- Swift source parsed with tree-sitter (`tree-sitter-swift`): **103 files (99 app + 3 unit test + 1 UI test), 0 syntax errors**; 57 `#Preview` blocks; 46 test methods (44 unit + 2 UI); plist/asset JSON/storyboard/scheme XML validation; pbxproj structure and ID-reference checks; `bash -n build_ipa.sh`; workflow YAML parsed with PyYAML.
+- Live MusicBrainz request on 18 Dec 2026: `GET https://musicbrainz.org/ws/2/artist/?query=artist:"alex g"&fmt=json&limit=5` with the Auralis User-Agent returned HTTP 200. Alex G (US, Person, "American indie singer-songwriter", begin 1993, tags indie rock / lo-fi / indie folk) scored 100 and came first; other namesakes scored lower. The response uses `life-span` and `tags[].name`, as decoded.
+- Swift source parsed with tree-sitter (`tree-sitter-swift`): **122 files (117 app + 4 unit test + 1 UI test), 0 syntax errors**; 60 `#Preview` blocks; 55 test methods (53 unit + 2 UI); plist/asset JSON/storyboard/scheme XML validation; pbxproj structure and ID-reference checks; `bash -n build_ipa.sh`; workflow YAML parsed with PyYAML.
 - Independent read-only reviews of all source and build files; their findings (missing `Combine` imports, `async let` isolation risks, CI environment-variable bug, `compatibilityVersion`, minor script docs) were fixed.
 
 **Not verified here (no macOS, Xcode, device, or signing identity on this Windows machine)**

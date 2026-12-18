@@ -103,6 +103,22 @@ struct ArtistDetailView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let detail = artist.disambiguationLine {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Artist details: \(detail)")
+            }
+
+            if let link = musicBrainzLink {
+                Link(destination: link) {
+                    Label("View on MusicBrainz", systemImage: "arrow.up.right.square")
+                        .font(.footnote.weight(.semibold))
+                }
+                .tint(Theme.accent)
+            }
+
             if let bio = artist.bio?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
                 Text(bio)
                     .font(.subheadline)
@@ -149,9 +165,6 @@ struct ArtistDetailView: View {
 
     private var statsText: String {
         var parts: [String] = []
-        if let monthly = artist.monthlyListeners {
-            parts.append("\(TimeFormat.compactCount(monthly)) monthly listeners")
-        }
         if let followers = artist.followerCount {
             parts.append("\(TimeFormat.compactCount(followers)) followers")
         }
@@ -159,6 +172,14 @@ struct ArtistDetailView: View {
             parts.append("\(trackCount) tracks")
         }
         return parts.joined(separator: "  ·  ")
+    }
+
+    private var musicBrainzLink: URL? {
+        guard let permalink = artist.permalink,
+              let host = permalink.host?.lowercased(),
+              host.contains("musicbrainz.org")
+        else { return nil }
+        return permalink
     }
 
     private var actionRow: some View {

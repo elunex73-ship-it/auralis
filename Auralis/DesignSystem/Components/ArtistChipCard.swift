@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Compact artist tile with a round avatar. Used in search results and the
-/// library's followed-artist shelf.
+/// Compact artist tile with a round avatar. Used in the library's
+/// followed-artist shelf.
 struct ArtistChipCard: View {
     let artist: Artist
     var width: CGFloat = 104
@@ -23,8 +23,8 @@ struct ArtistChipCard: View {
                 .multilineTextAlignment(.center)
                 .frame(width: width)
 
-            if let listeners = artist.monthlyListeners {
-                Text("\(TimeFormat.compactCount(listeners)) monthly listeners")
+            if let detail = shortDetail {
+                Text(detail)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -38,9 +38,17 @@ struct ArtistChipCard: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    private var shortDetail: String? {
+        if let line = artist.disambiguationLine { return line }
+        if let followers = artist.followerCount, followers > 0 {
+            return "\(TimeFormat.compactCount(followers)) followers"
+        }
+        return nil
+    }
+
     private var accessibilityText: String {
-        if let listeners = artist.monthlyListeners {
-            return "Artist: \(artist.displayName), \(TimeFormat.compactCount(listeners)) monthly listeners"
+        if let detail = shortDetail {
+            return "Artist: \(artist.displayName), \(detail)"
         }
         return "Artist: \(artist.displayName)"
     }

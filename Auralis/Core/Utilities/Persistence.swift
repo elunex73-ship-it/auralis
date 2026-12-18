@@ -36,8 +36,8 @@ enum Persistence {
         return base.appendingPathComponent("Auralis", isDirectory: true)
     }
 
-    /// Saved public monthly-listener counts by Spotify artist ID.
-    static func monthlyListenersURL() -> URL {
-        cachesDirectory.appendingPathComponent("monthly-listeners.json", isDirectory: false)
+    /// Cached artist search rankings (24-hour lifetime).
+    static func artistRankingCacheDirectory() -> URL {
+        cachesDirectory.appendingPathComponent("ArtistRanking", isDirectory: true)
     }
 }

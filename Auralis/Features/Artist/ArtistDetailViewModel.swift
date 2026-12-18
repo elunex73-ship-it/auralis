@@ -34,10 +34,10 @@ final class ArtistDetailViewModel: ObservableObject {
         isLoading = true
         if force { errorMessage = nil }
 
-        // Popular artists from the stats.fm search are not Audius accounts.
-        // Find their songs by matching the Audius catalog against the name.
-        if artist.isPopularProfile {
-            await loadPopularArtist(force: force)
+        // Ranked artists from MusicBrainz that are not Audius accounts: find
+        // their songs by matching the Audius catalog against the name.
+        if artist.isExternalProfile {
+            await loadExternalArtist(force: force)
             return
         }
 
@@ -58,7 +58,7 @@ final class ArtistDetailViewModel: ObservableObject {
         let albumsPayload = await albumsResult
 
         if let profile {
-            artist = profile.value
+            artist = Self.merge(profile: profile.value, ranking: artist)
         }
         if let trackPayload {
             tracks = trackPayload.value
@@ -84,7 +84,29 @@ final class ArtistDetailViewModel: ObservableObject {
         isLoading = false
     }
 
-    private func loadPopularArtist(force: Bool) async {
+    /// Keeps the MusicBrainz ranking details when the Audius profile loads,
+    /// because the API profile has no MusicBrainz fields.
+    private static func merge(profile: Artist, ranking: Artist) -> Artist {
+        Artist(
+            id: profile.id,
+            name: profile.name,
+            handle: profile.handle,
+            avatarURLs: profile.avatarURLs,
+            bannerURLs: profile.bannerURLs,
+            bio: profile.bio,
+            followerCount: profile.followerCount,
+            trackCount: profile.trackCount,
+            permalink: profile.permalink,
+            musicBrainzID: ranking.musicBrainzID,
+            disambiguation: ranking.disambiguation,
+            country: ranking.country,
+            lifeSpan: ranking.lifeSpan,
+            genres: ranking.genres,
+            isExternal: false
+        )
+    }
+
+    private func loadExternalArtist(force: Bool) async {
         let client = self.client
         let name = artist.displayName
         async let tracksResult: CatalogPayload<[Track]>? = try? await client.searchTracks(

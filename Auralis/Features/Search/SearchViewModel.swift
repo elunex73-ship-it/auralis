@@ -33,7 +33,7 @@ final class SearchViewModel: ObservableObject {
 
     /// Called from `.task(id: query)`. The task is cancelled when the query
     /// changes, which cancels the debounce sleep and any in-flight request.
-    func searchDebounced() async {
+    func searchDebounced(signals: LibraryArtistSignals = LibraryArtistSignals()) async {
         guard autoload else { return }
         let term = trimmedQuery
 
@@ -59,17 +59,17 @@ final class SearchViewModel: ObservableObject {
             return
         }
 
-        await performSearch(term)
+        await performSearch(term, signals: signals)
     }
 
     /// Retries the current query without the debounce delay.
-    func retry() async {
+    func retry(signals: LibraryArtistSignals = LibraryArtistSignals()) async {
         guard autoload else { return }
         let term = trimmedQuery
         guard term.count >= 2 else { return }
         isSearching = true
         errorMessage = nil
-        await performSearch(term)
+        await performSearch(term, signals: signals)
     }
 
     private func clearResults() {
@@ -79,7 +79,7 @@ final class SearchViewModel: ObservableObject {
         isSearching = false
     }
 
-    private func performSearch(_ term: String) async {
+    private func performSearch(_ term: String, signals: LibraryArtistSignals) async {
         // Capture the client locally so the child tasks never read
         // main-actor state directly.
         let client = self.client
@@ -93,22 +93,27 @@ final class SearchViewModel: ObservableObject {
         async let playlistsResult: CatalogPayload<[CatalogPlaylist]>? = try? await client.searchPlaylists(
             query: term, limit: 12
         )
-        // Popular artists (with Spotify monthly listeners when public) come
-        // first so a search for "alex g" shows Alex G, not random accounts.
-        async let popularResult: [Artist] = ArtistPopularityService.shared.popularArtists(
-            query: term, limit: 6
-        )
 
         let tracks = await tracksResult
         let artists = await artistsResult
         let playlists = await playlistsResult
-        let popularArtists = await popularResult
+
+        guard !Task.isCancelled else { return }
+
+        // Rank the typed name with the MusicBrainz catalog plus the Audius
+        // results so well-known artists come first and namesakes are listed
+        // below with country, years and genres.
+        let ranking = await ArtistCatalogService.shared.rank(
+            query: term,
+            audiusArtists: artists?.value ?? [],
+            signals: signals
+        )
 
         // A newer keystroke cancelled this task. Do not let old results
         // overwrite the newer search.
         guard !Task.isCancelled else { return }
 
-        if tracks == nil && artists == nil && playlists == nil && popularArtists.isEmpty {
+        if tracks == nil && artists == nil && playlists == nil && ranking.allArtists.isEmpty {
             if results == nil || results?.isEmpty == true {
                 results = nil
                 isSearching = false
@@ -124,23 +129,22 @@ final class SearchViewModel: ObservableObject {
         let combined = SearchResults(
             query: term,
             tracks: tracks?.value ?? [],
-            artists: Self.mergeArtists(popular: popularArtists, audius: artists?.value ?? []),
+            artists: Self.orderedArtists(from: ranking, limit: 10),
             playlists: playlists?.value ?? []
         )
         results = combined
-        let cachedFlags = [tracks?.isFromCache, artists?.isFromCache, playlists?.isFromCache].compactMap { $0 }
+        let cachedFlags = [tracks?.isFromCache, artists?.isFromCache, playlists?.isFromCache, ranking.isFromCache].compactMap { $0 }
         isShowingCachedData = cachedFlags.contains(true)
         errorMessage = nil
         isSearching = false
         completedQuery = term
     }
 
-    /// Puts popular artists first, then catalog artists, removing duplicates
-    /// by name.
-    static func mergeArtists(popular: [Artist], audius: [Artist], limit: Int = 10) -> [Artist] {
+    /// Best match first, then the other ranked artists, without duplicates.
+    nonisolated static func orderedArtists(from ranking: ArtistSearchRanking, limit: Int = 10) -> [Artist] {
         var merged: [Artist] = []
         var seen = Set<String>()
-        for candidate in popular + audius {
+        for candidate in ranking.allArtists {
             guard merged.count < limit else { break }
             let key = LyricsMatch.key(candidate.displayName)
             guard !key.isEmpty, seen.insert(key).inserted else { continue }
