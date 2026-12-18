@@ -12,9 +12,9 @@ enum LyricsMergeOutcome: Sendable {
 
 /// Merges lyric results by real timing quality, then by provider order.
 /// Word-synced beats line-synced, line-synced beats instrumental, and
-/// instrumental beats unsynced text. Unsynced text is only returned when no
-/// provider had an error, so a temporary outage is not hidden behind plain
-/// text when a timed lyric might still exist.
+/// instrumental beats unsynced text. Any real result is returned, even when
+/// another provider had an error, so a song that has only plain lyrics still
+/// shows them instead of an error.
 enum LyricsMerger {
     static func rank(_ lyrics: Lyrics) -> Int {
         if lyrics.isInstrumental { return 2 }
@@ -48,13 +48,7 @@ enum LyricsMerger {
         }
 
         if let bestIndex {
-            let chosen = candidates[bestIndex].lyrics
-            if bestRank >= 2 {
-                return .lyrics(chosen)
-            }
-            if bestRank == 1, failures.isEmpty {
-                return .lyrics(chosen)
-            }
+            return .lyrics(candidates[bestIndex].lyrics)
         }
 
         if let failure = dominantFailure(failures) {

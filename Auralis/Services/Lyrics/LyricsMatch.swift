@@ -42,6 +42,35 @@ enum LyricsMatch {
     static func seconds(fromMillis milliseconds: Int) -> Int {
         Int((Double(milliseconds) / 1000).rounded())
     }
+
+    /// Title with trailing bracketed or dashed qualifiers removed, so
+    /// "Blinding Lights (Radio Edit)" still searches "Blinding Lights".
+    static func coreTitle(_ text: String) -> String {
+        let markers = ["(", "[", " - ", " – "]
+        var cut = text.endIndex
+        for marker in markers {
+            if let range = text.range(of: marker), range.lowerBound < cut {
+                cut = range.lowerBound
+            }
+        }
+        let candidate = String(text[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return candidate.isEmpty ? text.trimmingCharacters(in: .whitespacesAndNewlines) : candidate
+    }
+
+    /// True when two song titles are the same after normalizing punctuation,
+    /// case and trailing qualifiers such as "(Remastered)".
+    static func sameTitle(_ lhs: String, _ rhs: String) -> Bool {
+        let left = key(lhs)
+        let right = key(rhs)
+        guard !left.isEmpty, !right.isEmpty else { return false }
+        if left == right { return true }
+        let leftCore = key(coreTitle(lhs))
+        let rightCore = key(coreTitle(rhs))
+        if !leftCore.isEmpty, leftCore == rightCore { return true }
+        let shorter = left.count <= right.count ? left : right
+        let longer = left.count <= right.count ? right : left
+        return shorter.count >= 3 && longer.contains(shorter)
+    }
 }
 
 /// Decodes a value that a service may send as either a JSON string or a

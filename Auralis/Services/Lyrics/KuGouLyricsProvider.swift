@@ -5,6 +5,7 @@ import Foundation
 /// Ported from the reference Spotify mod's KuGou source. The KRC payload is
 /// base64 of "krc1" plus zlib data XORed with a fixed key. User uploads are
 /// skipped and a recording is only used when title, singer and length agree.
+/// The search falls back to a second keyword order when the first finds none.
 struct KuGouLyricsProvider: LyricsProvider {
     let id: LyricsProviderID = .kugou
     private let client: LyricsHTTPClient
@@ -45,6 +46,75 @@ struct KuGouLyricsProvider: LyricsProvider {
         let milliseconds = track.duration.isFinite && track.duration > 0
             ? Int((track.duration * 1000).rounded())
             : 0
+        let keywords = ["\(lead) - \(title)", "\(title) \(lead)"]
+
+        var fitting: [(candidate: Candidate, offset: Int)] = []
+        var lastError: LyricsProviderError?
+        for keyword in keywords {
+            do {
+                let candidates = try await searchCandidates(keyword: keyword, milliseconds: milliseconds)
+                fitting = Self.fittingCandidates(candidates, track: track, titleKey: titleKey, milliseconds: milliseconds)
+                if !fitting.isEmpty { break }
+            } catch let error as LyricsProviderError {
+                switch error {
+                case .notFound:
+                    continue
+                case .offline, .rateLimited:
+                    throw error
+                default:
+                    lastError = error
+                    continue
+                }
+            }
+        }
+        if fitting.isEmpty, let lastError { throw lastError }
+        guard !fitting.isEmpty else { throw LyricsProviderError.notFound }
+        fitting.sort { $0.offset < $1.offset }
+
+        for entry in fitting.prefix(3) {
+            guard let id = entry.candidate.id?.value,
+                  let access = entry.candidate.accesskey?.value
+            else { continue }
+            var downloadComponents = URLComponents(string: "https://lyrics.kugou.com/download")
+            downloadComponents?.queryItems = [
+                URLQueryItem(name: "ver", value: "1"),
+                URLQueryItem(name: "client", value: "pc"),
+                URLQueryItem(name: "id", value: id),
+                URLQueryItem(name: "accesskey", value: access),
+                URLQueryItem(name: "fmt", value: "krc"),
+                URLQueryItem(name: "charset", value: "utf8")
+            ]
+            guard let downloadURL = downloadComponents?.url else { continue }
+            guard let downloadResponse = try? await client.get(downloadURL),
+                  let payload = try? JSONDecoder().decode(DownloadResponse.self, from: downloadResponse.data),
+                  (payload.status?.value ?? 0) == 200,
+                  let content = payload.content,
+                  let lines = Self.krcLines(from: content),
+                  !lines.isEmpty
+            else { continue }
+
+            return Lyrics(
+                trackTitle: title,
+                artistName: track.artistName,
+                albumName: nil,
+                duration: track.duration,
+                lines: lines,
+                isInstrumental: false,
+                language: nil,
+                source: LyricsSourceInfo(
+                    providerID: .kugou,
+                    providerName: "KuGou",
+                    providerHomepage: LyricsProviderID.kugou.homepage,
+                    creditText: "Lyrics from KuGou"
+                ),
+                contributors: []
+            )
+        }
+
+        throw LyricsProviderError.notFound
+    }
+
+    private func searchCandidates(keyword: String, milliseconds: Int) async throws -> [Candidate] {
         var components = URLComponents(string: "https://krcs.kugou.com/search")
         var items = [
             URLQueryItem(name: "ver", value: "1"),
@@ -52,7 +122,7 @@ struct KuGouLyricsProvider: LyricsProvider {
             URLQueryItem(name: "client", value: "mobi"),
             URLQueryItem(name: "hash", value: ""),
             URLQueryItem(name: "album_audio_id", value: ""),
-            URLQueryItem(name: "keyword", value: "\(lead) - \(title)")
+            URLQueryItem(name: "keyword", value: keyword)
         ]
         if milliseconds > 0 {
             items.append(URLQueryItem(name: "duration", value: String(milliseconds)))
@@ -61,76 +131,35 @@ struct KuGouLyricsProvider: LyricsProvider {
         guard let searchURL = components?.url else { throw LyricsProviderError.invalidResponse }
 
         let searchResponse = try await client.get(searchURL)
-        let decoded: SearchResponse
         do {
-            decoded = try JSONDecoder().decode(SearchResponse.self, from: searchResponse.data)
+            let decoded = try JSONDecoder().decode(SearchResponse.self, from: searchResponse.data)
+            return decoded.candidates ?? []
         } catch {
             throw LyricsProviderError.decoding
         }
+    }
 
-        guard let candidates = decoded.candidates, !candidates.isEmpty else {
-            throw LyricsProviderError.notFound
+    private static func fittingCandidates(
+        _ candidates: [Candidate],
+        track: Track,
+        titleKey: String,
+        milliseconds: Int
+    ) -> [(candidate: Candidate, offset: Int)] {
+        let lead = LyricsMatch.leadArtist(track.artistName)
+        var fitting: [(candidate: Candidate, offset: Int)] = []
+        for candidate in candidates {
+            guard let id = candidate.id?.value, !id.isEmpty,
+                  let access = candidate.accesskey?.value, !access.isEmpty
+            else { continue }
+            if candidate.product_from == "ugc" { continue }
+            guard LyricsMatch.sameTitle(candidate.song ?? "", track.displayTitle) else { continue }
+            guard LyricsMatch.sameArtist(candidate.singer ?? "", lead) else { continue }
+            let length = candidate.duration?.value ?? 0
+            let offset = milliseconds > 0 && length > 0 ? abs(length - milliseconds) : 0
+            if milliseconds > 0, length > 0, offset > 8000 { continue }
+            fitting.append((candidate, offset))
         }
-
-        finiteLoop: do {
-            var fitting: [(candidate: Candidate, offset: Int)] = []
-            for candidate in candidates {
-                guard let id = candidate.id?.value, !id.isEmpty,
-                      let access = candidate.accesskey?.value, !access.isEmpty
-                else { continue }
-                if candidate.product_from == "ugc" { continue }
-                guard LyricsMatch.key(candidate.song ?? "") == titleKey else { continue }
-                guard LyricsMatch.sameArtist(candidate.singer ?? "", lead) else { continue }
-                let length = candidate.duration?.value ?? 0
-                let offset = milliseconds > 0 && length > 0 ? abs(length - milliseconds) : 0
-                if milliseconds > 0, length > 0, offset > 8000 { continue }
-                fitting.append((candidate, offset))
-            }
-            fitting.sort { $0.offset < $1.offset }
-            guard !fitting.isEmpty else { break finiteLoop }
-
-            for entry in fitting.prefix(3) {
-                guard let id = entry.candidate.id?.value,
-                      let access = entry.candidate.accesskey?.value
-                else { continue }
-                var downloadComponents = URLComponents(string: "https://lyrics.kugou.com/download")
-                downloadComponents?.queryItems = [
-                    URLQueryItem(name: "ver", value: "1"),
-                    URLQueryItem(name: "client", value: "pc"),
-                    URLQueryItem(name: "id", value: id),
-                    URLQueryItem(name: "accesskey", value: access),
-                    URLQueryItem(name: "fmt", value: "krc"),
-                    URLQueryItem(name: "charset", value: "utf8")
-                ]
-                guard let downloadURL = downloadComponents?.url else { continue }
-                guard let downloadResponse = try? await client.get(downloadURL),
-                      let payload = try? JSONDecoder().decode(DownloadResponse.self, from: downloadResponse.data),
-                      (payload.status?.value ?? 0) == 200,
-                      let content = payload.content,
-                      let lines = Self.krcLines(from: content),
-                      !lines.isEmpty
-                else { continue }
-
-                return Lyrics(
-                    trackTitle: title,
-                    artistName: track.artistName,
-                    albumName: nil,
-                    duration: track.duration,
-                    lines: lines,
-                    isInstrumental: false,
-                    language: nil,
-                    source: LyricsSourceInfo(
-                        providerID: .kugou,
-                        providerName: "KuGou",
-                        providerHomepage: LyricsProviderID.kugou.homepage,
-                        creditText: "Lyrics from KuGou"
-                    ),
-                    contributors: []
-                )
-            }
-        }
-
-        throw LyricsProviderError.notFound
+        return fitting
     }
 
     // MARK: - KRC decoding

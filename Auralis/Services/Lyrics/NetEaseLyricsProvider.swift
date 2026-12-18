@@ -3,7 +3,8 @@ import Foundation
 /// NetEase Cloud Music: word timing (YRC) for many songs that other sources
 /// only time by line, with its plain line-timed LRC as a fallback. Ported from
 /// the reference Spotify mod's NetEase source. A recording is only used when
-/// its artist and length agree with the track (within 3 seconds).
+/// its artist and length agree with the track (within 5 seconds). The search
+/// falls back to a title-only query when the artist name differs.
 struct NetEaseLyricsProvider: LyricsProvider {
     let id: LyricsProviderID = .netease
     private let client: LyricsHTTPClient
@@ -50,38 +51,48 @@ struct NetEaseLyricsProvider: LyricsProvider {
         }
 
         let headers = ["Referer": "https://music.163.com"]
-        var components = URLComponents(string: "https://music.163.com/api/search/get")
-        components?.queryItems = [
-            URLQueryItem(name: "s", value: "\(title) \(lead)"),
-            URLQueryItem(name: "type", value: "1"),
-            URLQueryItem(name: "limit", value: "10")
-        ]
-        guard let searchURL = components?.url else { throw LyricsProviderError.invalidResponse }
-
-        let searchResponse = try await client.get(searchURL, headers: headers)
-        let decoded: SearchResponse
-        do {
-            decoded = try JSONDecoder().decode(SearchResponse.self, from: searchResponse.data)
-        } catch {
-            throw LyricsProviderError.decoding
-        }
-
-        guard let songs = decoded.result?.songs, !songs.isEmpty else {
-            throw LyricsProviderError.notFound
+        let core = LyricsMatch.coreTitle(title)
+        var queries = ["\(title) \(lead)", title]
+        if core.caseInsensitiveCompare(title) != .orderedSame, !core.isEmpty {
+            queries.append("\(core) \(lead)")
         }
 
         var fitting: [(song: Song, offset: Int)] = []
-        for song in songs {
-            guard let id = song.id else { continue }
-            let credited = (song.artists ?? song.ar ?? []).compactMap(\.name)
-            let artistMatches = credited.contains { LyricsMatch.sameArtist($0, track.artistName) }
-            guard artistMatches else { continue }
-            let length = LyricsMatch.seconds(fromMillis: song.duration ?? 0)
-            if seconds > 0, length > 0, abs(length - seconds) > 3 { continue }
-            let offset = seconds > 0 && length > 0 ? abs(length - seconds) : 0
-            _ = id
-            fitting.append((song, offset))
+        var lastError: LyricsProviderError?
+        for query in queries {
+            var components = URLComponents(string: "https://music.163.com/api/search/get")
+            components?.queryItems = [
+                URLQueryItem(name: "s", value: query),
+                URLQueryItem(name: "type", value: "1"),
+                URLQueryItem(name: "limit", value: "10")
+            ]
+            guard let searchURL = components?.url else { throw LyricsProviderError.invalidResponse }
+
+            do {
+                let searchResponse = try await client.get(searchURL, headers: headers)
+                let decoded: SearchResponse
+                do {
+                    decoded = try JSONDecoder().decode(SearchResponse.self, from: searchResponse.data)
+                } catch {
+                    throw LyricsProviderError.decoding
+                }
+                fitting = Self.fittingSongs(decoded.result?.songs ?? [], track: track, seconds: seconds)
+                if !fitting.isEmpty { break }
+            } catch let error as LyricsProviderError {
+                switch error {
+                case .notFound:
+                    continue
+                case .offline, .rateLimited:
+                    throw error
+                default:
+                    lastError = error
+                    continue
+                }
+            }
         }
+
+        if fitting.isEmpty, let lastError { throw lastError }
+        guard !fitting.isEmpty else { throw LyricsProviderError.notFound }
         fitting.sort { $0.offset < $1.offset }
 
         for candidate in fitting.prefix(3) {
@@ -94,7 +105,17 @@ struct NetEaseLyricsProvider: LyricsProvider {
                 URLQueryItem(name: "tv", value: "-1")
             ]
             guard let lyricURL = lyricComponents?.url else { continue }
-            let lyricResponse = try await client.get(lyricURL, headers: headers)
+            let lyricResponse: LyricsHTTPResponse
+            do {
+                lyricResponse = try await client.get(lyricURL, headers: headers)
+            } catch let error as LyricsProviderError {
+                switch error {
+                case .offline, .rateLimited:
+                    throw error
+                default:
+                    continue
+                }
+            }
             guard let lyric = try? JSONDecoder().decode(LyricResponse.self, from: lyricResponse.data) else {
                 continue
             }
@@ -110,10 +131,30 @@ struct NetEaseLyricsProvider: LyricsProvider {
                 if !lines.isEmpty {
                     return makeLyrics(track: track, lines: lines)
                 }
+                let plain = Lyrics.plainLines(from: lrc)
+                if !plain.isEmpty {
+                    return makeLyrics(track: track, lines: plain)
+                }
             }
         }
 
         throw LyricsProviderError.notFound
+    }
+
+    /// Songs whose credited artist and length agree with the track.
+    private static func fittingSongs(_ songs: [Song], track: Track, seconds: Int) -> [(song: Song, offset: Int)] {
+        var fitting: [(song: Song, offset: Int)] = []
+        for song in songs {
+            guard song.id != nil else { continue }
+            let credited = (song.artists ?? song.ar ?? []).compactMap(\.name)
+            let artistMatches = credited.contains { LyricsMatch.sameArtist($0, track.artistName) }
+            guard artistMatches else { continue }
+            let length = LyricsMatch.seconds(fromMillis: song.duration ?? 0)
+            if seconds > 0, length > 0, abs(length - seconds) > 5 { continue }
+            let offset = seconds > 0 && length > 0 ? abs(length - seconds) : 0
+            fitting.append((song, offset))
+        }
+        return fitting
     }
 
     private func makeLyrics(track: Track, lines: [LyricsLine]) -> Lyrics {

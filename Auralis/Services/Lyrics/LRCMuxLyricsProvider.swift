@@ -14,27 +14,40 @@ struct LRCMuxLyricsProvider: LyricsProvider {
     }
 
     func lyrics(for track: Track) async throws -> Lyrics {
+        let roundedDuration = track.duration.isFinite ? Int(track.duration.rounded()) : 0
+        let durationValid = track.duration.isFinite && (1...3600).contains(roundedDuration)
+
+        do {
+            let payload = try await fetch(track: track, duration: durationValid ? roundedDuration : nil)
+            return try makeLyrics(from: payload, track: track)
+        } catch LyricsProviderError.notFound {
+            // Some recordings are stored without a length or with a slightly
+            // different one. Try once more without the duration.
+            guard durationValid else { throw LyricsProviderError.notFound }
+            let payload = try await fetch(track: track, duration: nil)
+            return try makeLyrics(from: payload, track: track)
+        }
+    }
+
+    private func fetch(track: Track, duration: Int?) async throws -> Payload {
         var components = URLComponents(string: "https://api.lrcmux.dev/get")
         var items = [
             URLQueryItem(name: "artist", value: track.artistName),
             URLQueryItem(name: "title", value: track.displayTitle),
             URLQueryItem(name: "format", value: "json")
         ]
-        let roundedDuration = track.duration.isFinite ? Int(track.duration.rounded()) : 0
-        if track.duration.isFinite, (1...3600).contains(roundedDuration) {
-            items.append(URLQueryItem(name: "duration", value: String(roundedDuration)))
+        if let duration {
+            items.append(URLQueryItem(name: "duration", value: String(duration)))
         }
         components?.queryItems = items
         guard let url = components?.url else { throw LyricsProviderError.invalidResponse }
 
         let response = try await client.get(url)
-        let payload: Payload
         do {
-            payload = try JSONDecoder().decode(Payload.self, from: response.data)
+            return try JSONDecoder().decode(Payload.self, from: response.data)
         } catch {
             throw LyricsProviderError.decoding
         }
-        return try makeLyrics(from: payload, track: track)
     }
 
     // MARK: - Response model

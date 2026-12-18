@@ -311,7 +311,7 @@ final class LyricsTests: XCTestCase {
         )
     }
 
-    func testMergerDoesNotHideFailuresBehindUnsyncedText() {
+    func testMergerReturnsUnsyncedTextWhenOtherProvidersFail() {
         let unsynced = makeLyrics(
             lines: [LyricsLine(text: "Plain", startTime: 0, endTime: 0)],
             providerID: .lrcmux
@@ -320,11 +320,69 @@ final class LyricsTests: XCTestCase {
             [LyricsMergeCandidate(providerID: .lrcmux, lyrics: unsynced)],
             failures: [.network]
         )
-        guard case .failure(let error) = outcome else {
-            XCTFail("Expected a failure instead of unsynced text.")
+        guard case .lyrics(let lyrics) = outcome else {
+            XCTFail("Expected plain lyrics instead of a failure.")
             return
         }
-        XCTAssertEqual(error, .network)
+        XCTAssertEqual(lyrics.lines.first?.text, "Plain")
+        XCTAssertEqual(lyrics.syncQuality, .unsynced)
+
+        let failed = LyricsMerger.merge([], failures: [.offline])
+        guard case .failure(let error) = failed else {
+            XCTFail("Expected a failure when no provider returned lyrics.")
+            return
+        }
+        XCTAssertEqual(error, .offline)
+    }
+
+    // MARK: - Coverage helpers
+
+    func testCoreTitleStripsQualifiers() {
+        XCTAssertEqual(LyricsMatch.coreTitle("Blinding Lights (Radio Edit)"), "Blinding Lights")
+        XCTAssertEqual(LyricsMatch.coreTitle("Song - Remastered 2011"), "Song")
+        XCTAssertEqual(LyricsMatch.coreTitle("(Intro)"), "(Intro)")
+        XCTAssertEqual(LyricsMatch.coreTitle("Plain Title"), "Plain Title")
+    }
+
+    func testSameTitleMatchesTitlesWithQualifiers() {
+        XCTAssertTrue(LyricsMatch.sameTitle("Blinding Lights (Radio Edit)", "Blinding Lights"))
+        XCTAssertTrue(LyricsMatch.sameTitle("Song - Remastered", "Song"))
+        XCTAssertFalse(LyricsMatch.sameTitle("Completely Different", "Blinding Lights"))
+    }
+
+    func testLRCLIBSearchAttemptsIncludeTolerances() {
+        let track = makeTrack(
+            title: "Blinding Lights (Radio Edit)",
+            artist: "The Weeknd feat. X",
+            duration: 200
+        )
+        let attempts = LRCLIBLyricsProvider.searchAttempts(for: track)
+        XCTAssertTrue(attempts.contains { $0.trackName == "Blinding Lights" && $0.artistName == "The Weeknd feat. X" })
+        XCTAssertTrue(attempts.contains { $0.q == "Blinding Lights (Radio Edit) The Weeknd" })
+        XCTAssertTrue(attempts.contains { $0.q == "Blinding Lights The Weeknd" })
+        XCTAssertGreaterThanOrEqual(attempts.count, 4)
+    }
+
+    func testLRCLIBBestCandidatePrefersTimedLyrics() {
+        let word = makeLyrics(
+            lines: [
+                LyricsLine(
+                    text: "W",
+                    startTime: 0,
+                    endTime: 1,
+                    words: [LyricsWord(text: "W", startTime: 0, endTime: 0.8)]
+                )
+            ],
+            providerID: .lrclib
+        )
+        let plain = makeLyrics(
+            lines: [LyricsLine(text: "P", startTime: 0, endTime: 0)],
+            providerID: .lrclib
+        )
+        let best = LRCLIBLyricsProvider.bestCandidate([plain, word], targetDuration: 200)
+        XCTAssertEqual(best?.syncQuality, .word)
+        XCTAssertEqual(LRCLIBLyricsProvider.bestCandidate([plain], targetDuration: 200)?.syncQuality, .unsynced)
+        XCTAssertNil(LRCLIBLyricsProvider.bestCandidate([], targetDuration: 200))
     }
 
     func testDominantFailurePrefersOfflineThenLongestRateLimit() {
